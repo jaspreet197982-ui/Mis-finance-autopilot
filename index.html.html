@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MIS Autopilot</title>
+<style>
+body {margin:0;font-family:"Times New Roman";background:#f4f6f9;}
+.dark {background:#121212;color:white;}
+.container {max-width:420px;margin:auto;padding:15px;padding-bottom:70px;}
+h1,h2 {text-align:center;}
+.card {background:white;padding:15px;margin:12px 0;border-radius:14px;box-shadow:0 6px 12px rgba(0,0,0,0.1);}
+.dark .card {background:#1e1e1e;}
+input,select,button {width:100%;padding:10px;margin:6px 0;border-radius:10px;border:1px solid #ccc;font-family:"Times New Roman";}
+button {background:#4CAF50;color:white;border:none;font-weight:bold;}
+.kpi {display:flex;justify-content:space-between;}
+.kpi div {flex:1;margin:5px;padding:10px;border-radius:10px;text-align:center;background:#e8f5e9;}
+.dark .kpi div {background:#2e7d32;}
+li {padding:10px;margin:5px 0;border-radius:10px;display:flex;justify-content:space-between;}
+.income{background:#e6ffe6;}
+.expense{background:#ffe6e6;}
+.bottom-nav {position:fixed;bottom:0;width:100%;max-width:420px;display:flex;background:#fff;border-top:1px solid #ccc;}
+.bottom-nav button {flex:1;padding:12px;border:none;background:none;font-size:14px;}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>MIS AUTOPILOT</h1>
+<div class="card">
+<input id="email" placeholder="Email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+<button onclick="resetPass()">Reset Password</button>
+<button onclick="logout()">Logout</button>
+</div>
+<div class="card kpi">
+<div>Income ₹<span id="income">0</span></div>
+<div>Expense ₹<span id="expense">0</span></div>
+<div>Balance ₹<span id="balance">0</span></div>
+</div>
+<div class="card">
+<input id="desc" placeholder="Description">
+<input id="amount" type="number">
+<select id="type">
+<option value="income">Income</option>
+<option value="expense">Expense</option>
+</select>
+<button onclick="addTransaction()">Add</button>
+</div>
+<div class="card"><h2>Monthly Trend</h2><canvas id="trendChart"></canvas></div>
+<div class="card"><h2>Overview</h2><canvas id="pieChart"></canvas></div>
+<div class="card"><ul id="list"></ul></div>
+</div>
+<div class="bottom-nav">
+<button onclick="toggleDark()">🌙</button>
+<button onclick="csv()">📊</button>
+<button onclick="report()">📄</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig={apiKey:"YOUR_KEY",authDomain:"YOUR_DOMAIN",projectId:"YOUR_ID"};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth();
+const db=firebase.firestore();
+let userId=null,data=[];
+function login(){auth.signInWithEmailAndPassword(email.value,password.value).catch(()=>auth.createUserWithEmailAndPassword(email.value,password.value));}
+function logout(){auth.signOut();}
+function resetPass(){auth.sendPasswordResetEmail(email.value).then(()=>alert("Reset email sent"));}
+auth.onAuthStateChanged(u=>{if(u){userId=u.uid;load();}});
+function load(){db.collection("users").doc(userId).onSnapshot(doc=>{data=doc.data()?.transactions||[];render();});}
+function save(){db.collection("users").doc(userId).set({transactions:data});}
+function addTransaction(){let t={desc:desc.value,amount:+amount.value,type:type.value,date:new Date()};if(!t.desc||!t.amount)return;data.push(t);save();}
+function render(){
+ list.innerHTML="";let inc=0,exp=0,months={};
+ data.forEach((t,i)=>{
+  let li=document.createElement("li");li.className=t.type;li.innerHTML=`${t.desc} ₹${t.amount}`;list.appendChild(li);
+  let m=new Date(t.date).getMonth();months[m]=(months[m]||0)+(t.type==="income"?t.amount:-t.amount);
+  t.type==="income"?inc+=t.amount:exp+=t.amount;
+ });
+ income.innerText=inc;expense.innerText=exp;balance.innerText=inc-exp;
+ drawPie(inc,exp);drawTrend(months);
+}
+function drawPie(i,e){new Chart(pieChart,{type:"doughnut",data:{labels:["Income","Expense"],datasets:[{data:[i,e]}]}});}
+function drawTrend(months){new Chart(trendChart,{type:"line",data:{labels:Object.keys(months),datasets:[{label:"Net",data:Object.values(months)}]}});}
+function csv(){let c="desc,amt\n";data.forEach(t=>c+=`${t.desc},${t.amount}\n`);let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([c]));a.download="data.csv";a.click();}
+function report(){let txt="REPORT\n";data.forEach(t=>txt+=`${t.desc} ₹${t.amount}\n`);let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt]));a.download="report.txt";a.click();}
+function toggleDark(){document.body.classList.toggle("dark");}
+const email=document.getElementById("email");
+const password=document.getElementById("password");
+const desc=document.getElementById("desc");
+const amount=document.getElementById("amount");
+const type=document.getElementById("type");
+const list=document.getElementById("list");
+const income=document.getElementById("income");
+const expense=document.getElementById("expense");
+const balance=document.getElementById("balance");
+</script>
+</body>
+</html>
